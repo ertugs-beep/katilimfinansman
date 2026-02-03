@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Katılım Finansman Hesaplayıcı v14 (Tarih Düzeltmesi)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f9; padding: 20px; color: #333; }
+        .container { max-width: 950px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { border-bottom: 2px solid #2c3e50; padding-bottom: 10px; color: #2c3e50; margin-top: 0; }
+        
+        .input-group { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 20px; }
+        .input-item { flex: 1 1 200px; display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 5px; font-size: 0.9em; color: #555; }
+        input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 1em; text-align: right; }
+        input:focus { border-color: #27ae60; outline: none; }
+        input::placeholder { font-size: 0.85em; color: #999; }
+
+        .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+        button.calc-btn { background-color: #27ae60; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 1.1em; flex: 2; transition: background 0.3s; font-weight: bold; }
+        button.calc-btn:hover { background-color: #219150; }
+        
+        button.pdf-btn { background-color: #e74c3c; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 1.1em; flex: 1; transition: background 0.3s; font-weight: bold; display: none; }
+        button.pdf-btn:hover { background-color: #c0392b; }
+
+        /* YEŞİL KUTULAR */
+        .summary-box, .results-box { 
+            background-color: #e8f6f3; 
+            padding: 20px; 
+            border-radius: 5px; 
+            margin-bottom: 20px; 
+            border-left: 5px solid #1abc9c; 
+        }
+
+        .summary-box {
+            display: flex; 
+            flex-wrap: wrap; 
+            gap: 15px; 
+            justify-content: space-between; 
+        }
+
+        .summary-item { font-size: 0.95em; color: #555; flex: 1 1 45%; border-bottom: 1px solid #bdc3c7; padding-bottom: 5px; }
+        .summary-item b { color: #2c3e50; }
+
+        .error-box { background-color: #fadbd8; padding: 15px; border-radius: 5px; margin-top: 20px; border-left: 5px solid #c0392b; color: #c0392b; display: none; }
+        
+        .result-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 1.05em; border-bottom: 1px dashed #ccc; padding-bottom: 5px; }
+        .result-row:last-child { border-bottom: none; }
+        
+        .highlight { font-weight: bold; color: #d35400; }
+        .total-cost { font-weight: bold; color: #2c3e50; font-size: 1.2em; }
+
+        /* Tablo Stilleri */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 0.9em; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; vertical-align: middle; }
+        th { background-color: #34495e; color: white; vertical-align: middle; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+        .delivery-row { background-color: #f1c40f !important; font-weight: bold; color: #000; }
+
+        /* Etiketler */
+        .tag-sub { font-size: 0.85em; display: block; margin-top: 2px; font-weight: bold; }
+        .tag-pesinat { color: #e67e22; } /* Peşinat Rengi */
+        .tag-teslimat { color: #c0392b; } /* Teslimat Rengi */
+        .th-sub { font-size: 0.75em; font-weight: normal; display: block; line-height: 1.2; margin-top: 3px; }
+
+        /* --- YAZDIRMA (PDF) AYARLARI --- */
+        @media print {
+            body * { visibility: hidden; }
+            .container { box-shadow: none; margin: 0; padding: 0; width: 100%; max-width: 100%; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea { position: absolute; left: 0; top: 0; width: 100%; }
+            
+            /* Arkaplan Renklerini Zorla (Chrome/Edge/Safari için) */
+            .summary-box, .results-box {
+                background-color: #e8f6f3 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .delivery-row {
+                background-color: #f1c40f !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            th {
+                background-color: #34495e !important;
+                color: white !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            tr:nth-child(even) {
+                background-color: #f2f2f2 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🏠 Tasarruf Finansman Hesaplayıcı</h2>
+
+    <div id="errorBox" class="error-box"></div>
+
+    <div class="input-group">
+        <div class="input-item">
+            <label>Sözleşme Tutarı (TL) *</label>
+            <input type="text" id="contractAmount" placeholder="Örn: 1.000.000" onkeyup="formatCurrencyInput(this)">
+        </div>
+        <div class="input-item">
+            <label>Peşinat (TL)</label>
+            <input type="text" id="downPayment" placeholder="Yoksa boş bırakın" onkeyup="formatCurrencyInput(this)">
+        </div>
+        <div class="input-item">
+            <label>Vade (Ay) *</label>
+            <input type="text" id="term" placeholder="Örn: 24" onkeyup="formatCurrencyInput(this)">
+        </div>
+    </div>
+
+    <div class="input-group">
+        <div class="input-item">
+            <label>Org. Ücreti Oranı (%)</label>
+            <input type="text" id="orgFeeRate" placeholder="Varsayılan: %7" onkeyup="formatCurrencyInput(this)"> 
+        </div>
+        <div class="input-item">
+            <label>Teslim Öncesi Taksit (TL)</label>
+            <input type="text" id="preInstallment" placeholder="Boş ise eşit dağıtılır" onkeyup="formatCurrencyInput(this)">
+        </div>
+        <div class="input-item">
+            <label>Org. Ücreti Taksit Sayısı</label>
+            <input type="text" id="orgFeeInstallments" placeholder="Varsayılan: 1 (Peşin)" onkeyup="formatCurrencyInput(this)">
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="calc-btn" onclick="calculate()">HESAPLA</button>
+        <button id="pdfBtn" class="pdf-btn" onclick="printPDF()">📄 PDF KAYDET / YAZDIR</button>
+    </div>
+
+    <div id="printArea" style="display:none;">
+        
+        <div id="summaryInfo" class="summary-box"></div>
+
+        <div class="results-box">
+            <div class="result-row">
+                <span>Peşinat Oranı:</span> 
+                <span id="res-ratio"></span>
+            </div>
+            <div class="result-row">
+                <span>Belirlenen Teslimat Ayı:</span> 
+                <span class="highlight" id="res-final-month"></span>
+            </div>
+            <div class="result-row">
+                <span>Yasal En Erken Teslim Tarihi:</span> 
+                <span class="highlight" style="color:#2980b9;" id="res-legal-date"></span>
+            </div>
+            <div class="result-row">
+                <span>Teslimatta Ödeme Oranı (Org. Dahil):</span> 
+                <span class="highlight" id="res-delivery-payment-ratio"></span>
+            </div>
+            <div class="result-row" style="margin-top: 10px; border-top: 2px solid #2c3e50; padding-top:10px;">
+                <span>Toplam Geri Ödeme (Maliyet):</span> 
+                <span class="total-cost" id="res-total-cost"></span>
+            </div>
+        </div>
+
+        <table id="paymentPlan">
+            <thead>
+                <tr>
+                    <th style="width: 8%;">Dönem</th>
+                    <th>Tarih</th>
+                    <th>Taksit</th>
+                    <th>Org. Ücreti</th>
+                    <th>Aylık Ödeme</th>
+                    <th>Kümülatif Toplam<span class="th-sub">(Ana Para +<br>Organizasyon Ücreti)</span></th>
+                    <th>Kalan Anapara</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // --- YARDIMCI FONKSİYONLAR ---
+    function formatCurrencyInput(input) {
+        let value = input.value.replace(/[^0-9,]/g, '');
+        if (value) {
+            let parts = value.split(',');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            input.value = parts.join(',');
+        } else {
+            input.value = '';
+        }
+    }
+
+    function getRawValue(id) {
+        const inputVal = document.getElementById(id).value;
+        if (!inputVal) return null;
+        let cleanStr = inputVal.replace(/\./g, '').replace(',', '.');
+        const num = parseFloat(cleanStr);
+        return isNaN(num) ? 0 : num;
+    }
+
+    function formatMoney(amount) {
+        return amount.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
+    }
+
+    // --- PDF ÇIKTISI ALMA ---
+    function printPDF() {
+        window.print();
+    }
+
+    // --- ANA HESAPLAMA ---
+    function calculate() {
+        // Hata kutusunu gizle
+        document.getElementById('errorBox').style.display = 'none';
+        
+        // Tabloyu temizle
+        const tbody = document.querySelector('#paymentPlan tbody');
+        tbody.innerHTML = '';
+        
+        // Girdi Kontrolü
+        const S = getRawValue('contractAmount');
+        const T = getRawValue('term');
+        
+        if (!S || !T || S === 0 || T === 0) {
+            alert("Lütfen 'Sözleşme Tutarı' ve 'Vade' alanlarını doldurunuz.");
+            return;
+        }
+
+        let P = getRawValue('downPayment');
+        if (P === null) P = 0;
+
+        let orgRateVal = getRawValue('orgFeeRate');
+        if (orgRateVal === null) orgRateVal = 7; 
+
+        let orgFeeInstCount = getRawValue('orgFeeInstallments');
+        if (orgFeeInstCount === null || orgFeeInstCount === 0) orgFeeInstCount = 1;
+
+        let preInst = getRawValue('preInstallment'); 
+        
+        const orgRate = orgRateVal / 100;
+
+        if(P >= S) { 
+            alert("Peşinat sözleşme tutarından büyük olamaz."); 
+            return; 
+        }
+
+        // --- HESAPLAMA MOTORU ---
+
+        const financedAmount = S - P;
+        const orgFeeTotal = S * orgRate;
+
+        // Taksit Otomatik vs Manuel
+        let isFixedInstallment = false;
+        if (preInst === null || preInst === 0) {
+            preInst = Math.ceil(financedAmount / T);
+            isFixedInstallment = true;
+        }
+
+        // 1. Mevzuat Süre Hesabı
+        const baseWait = T * 0.40; 
+        const ratio = P / S; 
+        const reduction = baseWait * ratio; 
+        const timeMonth = Math.ceil(baseWait - reduction);
+
+        // 2. Finansal Kısıt (%40)
+        const targetSavings = S * 0.40;
+        let financialMonth = 0;
+        if (P >= targetSavings) {
+            financialMonth = 1;
+        } else {
+            const neededFromInstallments = targetSavings - P;
+            financialMonth = Math.ceil(neededFromInstallments / preInst);
+        }
+
+        // 3. Min. Süre Limiti (5. Ay Düzeltmesi)
+        const minLegalMonth = 5; 
+
+        // Nihai Teslimat Ayı
+        let deliveryMonth = Math.max(timeMonth, financialMonth, minLegalMonth);
+        
+        // Vade Kontrolü
+        if (deliveryMonth > T) {
+            const errorDiv = document.getElementById('errorBox');
+            errorDiv.style.display = 'block';
+            errorDiv.innerHTML = `
+                <strong>⚠️ Vade Yetersiz!</strong><br>
+                Hesaplanan teslimat ${deliveryMonth}. aya denk gelmektedir ancak toplam vade ${T} aydır.<br>
+                Lütfen vadeyi artırın veya taksit tutarını yükseltin.
+            `;
+            // Başarısız olursa sonuçları gizle
+            document.getElementById('printArea').style.display = 'none';
+            document.getElementById('pdfBtn').style.display = 'none';
+            return;
+        }
+
+        // Başarılı ise sonuç alanlarını aç
+        document.getElementById('printArea').style.display = 'block';
+        document.getElementById('pdfBtn').style.display = 'block';
+
+        // Tarih Bilgisi (151 gün sonrası)
+        const today = new Date();
+        const dateOptions = { year: 'numeric', month: '2-digit', day: '2-digit' };
+        
+        const minDeliveryDate = new Date(today);
+        minDeliveryDate.setDate(today.getDate() + 151);
+        const legalDateStr = minDeliveryDate.toLocaleDateString('tr-TR', dateOptions);
+
+        // Ödeme Planı Detayları
+        const monthsBeforeDelivery = deliveryMonth - 1;
+        const paidInPre = monthsBeforeDelivery * preInst;
+        let remainingPrincipal = financedAmount - paidInPre;
+        const remainingMonths = T - monthsBeforeDelivery; 
+        
+        let postInst = 0;
+        if (isFixedInstallment) {
+            postInst = preInst;
+        } else {
+            if (remainingMonths > 0) {
+                postInst = Math.ceil(remainingPrincipal / remainingMonths / 100) * 100;
+            }
+        }
+
+        const planWithoutLast = (monthsBeforeDelivery * preInst) + ((remainingMonths - 1) * postInst);
+        const lastInstallment = financedAmount - planWithoutLast;
+        const grandTotal = S + orgFeeTotal;
+
+        let paidOrgFeeAtDelivery = 0;
+        if (monthsBeforeDelivery >= orgFeeInstCount) {
+            paidOrgFeeAtDelivery = orgFeeTotal;
+        } else {
+            paidOrgFeeAtDelivery = (orgFeeTotal / orgFeeInstCount) * monthsBeforeDelivery;
+        }
+        
+        const totalCashOutAtDelivery = P + (monthsBeforeDelivery * preInst) + paidOrgFeeAtDelivery; 
+        const deliveryPaymentRatio = (totalCashOutAtDelivery / S) * 100;
+
+        // --- SONUÇLARI DOLDUR ---
+        const todayStr = today.toLocaleDateString('tr-TR', dateOptions);
+        const summaryDiv = document.getElementById('summaryInfo');
+        summaryDiv.innerHTML = `
+            <div class="summary-item"><b>Hesaplama Tarihi:</b> ${todayStr}</div>
+            <div class="summary-item"><b>Sözleşme Tutarı:</b> ${formatMoney(S)}</div>
+            <div class="summary-item"><b>Peşinat:</b> ${formatMoney(P)}</div>
+            <div class="summary-item"><b>Toplam Vade:</b> ${T} Ay</div>
+            <div class="summary-item"><b>Org. Ücreti:</b> ${formatMoney(orgFeeTotal)} (${orgFeeInstCount} Taksit)</div>
+            <div class="summary-item"><b>Teslim Öncesi Taksit:</b> ${formatMoney(preInst)} (${monthsBeforeDelivery} Ay)</div>
+            <div class="summary-item"><b>Teslim Sonrası Taksit:</b> ${formatMoney(postInst)} (${remainingMonths} Ay)</div>
+        `;
+
+        document.getElementById('res-ratio').innerText = "%" + (ratio * 100).toFixed(2);
+        document.getElementById('res-final-month').innerText = deliveryMonth + ". Ay";
+        document.getElementById('res-legal-date').innerText = legalDateStr;
+        document.getElementById('res-delivery-payment-ratio').innerText = "%" + deliveryPaymentRatio.toFixed(2);
+        document.getElementById('res-total-cost').innerText = formatMoney(grandTotal);
+
+        // --- TABLOYU OLUŞTUR ---
+        let currentDebt = financedAmount;
+        let cumulativeTotal = P; 
+
+        // 0. Satır (Peşinat) - Tarih BUGÜN
+        let row0Date = new Date(today);
+        let row0 = `<tr>
+            <td>0<span class="tag-sub tag-pesinat">Peşinat</span></td>
+            <td>${row0Date.toLocaleDateString('tr-TR', dateOptions)}</td>
+            <td>${formatMoney(P)}</td>
+            <td>-</td>
+            <td>${formatMoney(P)}</td>
+            <td style="font-weight:bold; color:#27ae60;">${formatMoney(cumulativeTotal)}</td>
+            <td>${formatMoney(currentDebt)}</td>
+        </tr>`;
+        tbody.innerHTML += row0;
+
+        for (let i = 1; i <= T; i++) {
+            let installment = 0;
+            let rowClass = "";
+            let periodContent = i;
+
+            if (i < deliveryMonth) {
+                installment = preInst;
+            } else {
+                if (i === deliveryMonth) {
+                    rowClass = "delivery-row";
+                    periodContent = `${i}<span class="tag-sub tag-teslimat">Teslimat</span>`;
+                }
+                
+                if (i === T) {
+                    installment = lastInstallment;
+                } else {
+                    installment = postInst;
+                }
+            }
+
+            let currentOrgFee = 0;
+            if (i <= orgFeeInstCount) {
+                currentOrgFee = orgFeeTotal / orgFeeInstCount;
+            }
+
+            currentDebt -= installment;
+            if(Math.abs(currentDebt) < 1) currentDebt = 0;
+
+            let totalMonthPay = installment + currentOrgFee;
+            cumulativeTotal += totalMonthPay;
+
+            // --- TARİH HESAPLAMA (GÜNCELLENDİ) ---
+            // 1. Taksit (i=1) -> Bugün (today + 0)
+            // 2. Taksit (i=2) -> 1 Ay Sonra (today + 1)
+            let rowDate = new Date(today);
+            rowDate.setMonth(today.getMonth() + (i - 1));
+            let rowDateStr = rowDate.toLocaleDateString('tr-TR', dateOptions);
+
+            let row = `<tr class="${rowClass}">
+                <td>${periodContent}</td>
+                <td>${rowDateStr}</td>
+                <td>${formatMoney(installment)}</td>
+                <td>${formatMoney(currentOrgFee)}</td>
+                <td>${formatMoney(totalMonthPay)}</td>
+                <td style="font-weight:bold; color:#27ae60;">${formatMoney(cumulativeTotal)}</td>
+                <td>${formatMoney(currentDebt)}</td>
+            </tr>`;
+            tbody.innerHTML += row;
+        }
+    }
+</script>
+
+</body>
+</html>
